@@ -43,6 +43,9 @@ models/
   manifest.json          # inference config (generated)
 src/nir_pls/             # inference package
 predict.py               # CLI entry point
+serve.py                 # API server entry point
+Dockerfile / docker-compose.yml
+requirements.txt         # serving dependencies
 ```
 
 ## Inference (Phase 11)
@@ -65,6 +68,7 @@ Run inference tests:
 
 ```bash
 python -m unittest tests.test_inference -v
+python -m unittest tests.test_api -v
 ```
 
 ### Deployable properties (from hold-out RPD)
@@ -82,6 +86,52 @@ python -m unittest tests.test_inference -v
 ### Applicability domain
 
 Each prediction includes Hotelling T² and Q residual checks against the calibration set (PCA, 10 LVs, 95% limits). Samples flagged **OUT-OF-DOMAIN** were chemically extreme in training (67 T² outliers) — treat predictions with caution.
+
+## Deployment (Phase 12)
+
+### Local API server
+
+Install serving dependencies:
+
+```bash
+pip install -r requirements.txt
+python scripts/build_manifest.py   # if not already done
+python serve.py
+```
+
+The API starts at `http://localhost:8000`. Interactive docs: `http://localhost:8000/docs`.
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/health` | GET | Service health + deployable properties |
+| `/models` | GET | Per-property config and quality tiers |
+| `/wavelengths` | GET | Expected wavelength grid (401 pts, 750–1550 nm) |
+| `/predict` | POST | Single spectrum → predictions + T² flag |
+| `/predict/batch` | POST | Multiple spectra in one request |
+
+Example request:
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"spectrum": [/* 401 absorbance values */], "include_weak": false}'
+```
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+This builds the image, mounts models, and exposes port **8000**. Health check hits `/health` automatically.
+
+Environment variables:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MODELS_DIR` | `/app/models` | Path to manifest + joblib models |
+| `HOST` | `0.0.0.0` | Bind address |
+| `PORT` | `8000` | Listen port |
 
 ## Environment
 
